@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+:root {
+  --background: #020617; /* slate-950 */
+  --foreground: #f8fafc; /* slate-50 */
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/* Custom styles for Range inputs (difficulty sliders) */
+input[type="range"]::-webkit-slider-thumb {
+  box-shadow: 0 0 8px rgba(139, 92, 246, 0.5);
+  border: 2px solid #ffffff;
+}
+
+/* Print Overrides */
+@media print {
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  
+  .print-content {
+    background: #ffffff !important;
+    color: #000000 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    width: 100% !important;
+  }
+  
+  @page {
+    size: auto;
+    margin: 15mm 15mm 15mm 15mm;
+  }
+}
+
