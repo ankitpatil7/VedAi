@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Assignment, IAssignment } from '../models/Assignment';
 import { GeneratedPaper, IGeneratedPaper } from '../models/GeneratedPaper';
+import { cacheService } from './cacheService';
 
 // In-memory data store fallbacks pre-populated with high quality sample assessments
 const inMemoryAssignments: any[] = [
@@ -113,67 +114,101 @@ const isMongoConnected = (): boolean => {
 export const dbService = {
   // Create a new assignment config
   createAssignment: async (data: any): Promise<any> => {
+    let result: any = null;
     if (isMongoConnected()) {
       try {
         const assignment = new Assignment(data);
-        return await assignment.save();
+        result = await assignment.save();
       } catch (err) {
         console.error('Mongoose save failed, using memory fallback:', err);
       }
     }
     
-    // In-memory fallback
-    const mockAssignment = {
-      _id: new mongoose.Types.ObjectId().toString(),
-      ...data,
-      status: 'draft',
-      createdAt: new Date(),
-    };
-    inMemoryAssignments.push(mockAssignment);
-    console.log('[Memory DB] Created Assignment:', mockAssignment._id);
-    return mockAssignment;
+    if (!result) {
+      // In-memory fallback
+      const mockAssignment = {
+        _id: new mongoose.Types.ObjectId().toString(),
+        ...data,
+        status: 'draft',
+        createdAt: new Date(),
+      };
+      inMemoryAssignments.push(mockAssignment);
+      console.log('[Memory DB] Created Assignment:', mockAssignment._id);
+      result = mockAssignment;
+    }
+
+    // Cache the created assignment and invalidate list
+    if (result) {
+      await cacheService.set(`assignment:${result._id}`, result);
+      await cacheService.del('all_assignments');
+    }
+    return result;
   },
 
   // Retrieve an assignment config by ID
   getAssignmentById: async (id: string): Promise<any> => {
+    // 1. Check Cache first
+    const cached = await cacheService.get<any>(`assignment:${id}`);
+    if (cached) {
+      console.log(`[Cache Hit] Retrieved Assignment: ${id}`);
+      return cached;
+    }
+
+    let result: any = null;
     if (isMongoConnected()) {
       try {
-        const assignment = await Assignment.findById(id);
-        if (assignment) return assignment;
+        result = await Assignment.findById(id);
       } catch (err) {
         console.error('Mongoose findById failed, checking memory:', err);
       }
     }
 
-    const assignment = inMemoryAssignments.find((a) => a._id.toString() === id.toString());
-    return assignment || null;
+    if (!result) {
+      result = inMemoryAssignments.find((a) => a._id.toString() === id.toString()) || null;
+    }
+
+    // 2. Write back to Cache
+    if (result) {
+      await cacheService.set(`assignment:${id}`, result);
+    }
+    return result;
   },
 
   // Update assignment status
   updateAssignmentStatus: async (id: string, status: string): Promise<any> => {
+    let result: any = null;
     if (isMongoConnected()) {
       try {
         const assignment = await Assignment.findById(id);
         if (assignment) {
           assignment.status = status as any;
-          return await assignment.save();
+          result = await assignment.save();
         }
       } catch (err) {
         console.error('Mongoose update status failed, checking memory:', err);
       }
     }
 
-    const assignment = inMemoryAssignments.find((a) => a._id.toString() === id.toString());
-    if (assignment) {
-      assignment.status = status;
-      console.log(`[Memory DB] Updated Assignment ${id} status to: ${status}`);
-      return assignment;
+    if (!result) {
+      const assignment = inMemoryAssignments.find((a) => a._id.toString() === id.toString());
+      if (assignment) {
+        assignment.status = status;
+        console.log(`[Memory DB] Updated Assignment ${id} status to: ${status}`);
+        result = assignment;
+      }
     }
-    return null;
+
+    // Update Cache & invalidate lists
+    if (result) {
+      await cacheService.set(`assignment:${id}`, result);
+      await cacheService.del('all_assignments');
+    }
+    return result;
   },
 
   // Save generated paper (deletes existing for assignmentId first)
   saveGeneratedPaper: async (assignmentId: string, sections: any): Promise<any> => {
+    let result: any = null;
     if (isMongoConnected()) {
       try {
         await GeneratedPaper.findOneAndDelete({ assignmentId });
@@ -181,55 +216,93 @@ export const dbService = {
           assignmentId,
           sections,
         });
-        return await paper.save();
+        result = await paper.save();
       } catch (err) {
         console.error('Mongoose save paper failed, using memory fallback:', err);
       }
     }
 
-    // In-memory fallback: Delete existing first
-    const idx = inMemoryPapers.findIndex((p) => p.assignmentId.toString() === assignmentId.toString());
-    if (idx !== -1) {
-      inMemoryPapers.splice(idx, 1);
+    if (!result) {
+      // In-memory fallback: Delete existing first
+      const idx = inMemoryPapers.findIndex((p) => p.assignmentId.toString() === assignmentId.toString());
+      if (idx !== -1) {
+        inMemoryPapers.splice(idx, 1);
+      }
+
+      const mockPaper = {
+        _id: new mongoose.Types.ObjectId().toString(),
+        assignmentId,
+        sections,
+        createdAt: new Date(),
+      };
+      inMemoryPapers.push(mockPaper);
+      console.log('[Memory DB] Saved GeneratedPaper for Assignment:', assignmentId);
+      result = mockPaper;
     }
 
-    const mockPaper = {
-      _id: new mongoose.Types.ObjectId().toString(),
-      assignmentId,
-      sections,
-      createdAt: new Date(),
-    };
-    inMemoryPapers.push(mockPaper);
-    console.log('[Memory DB] Saved GeneratedPaper for Assignment:', assignmentId);
-    return mockPaper;
+    // Cache the paper and invalidate related assignment status caches
+    if (result) {
+      await cacheService.set(`paper:${assignmentId}`, result);
+      await cacheService.del(`assignment:${assignmentId}`);
+      await cacheService.del('all_assignments');
+    }
+    return result;
   },
 
   // Retrieve generated paper by assignment config ID
   getGeneratedPaperByAssignmentId: async (assignmentId: string): Promise<any> => {
+    // 1. Check Cache first
+    const cached = await cacheService.get<any>(`paper:${assignmentId}`);
+    if (cached) {
+      console.log(`[Cache Hit] Retrieved GeneratedPaper for Assignment: ${assignmentId}`);
+      return cached;
+    }
+
+    let result: any = null;
     if (isMongoConnected()) {
       try {
-        const paper = await GeneratedPaper.findOne({ assignmentId });
-        if (paper) return paper;
+        result = await GeneratedPaper.findOne({ assignmentId });
       } catch (err) {
         console.error('Mongoose find paper failed, checking memory:', err);
       }
     }
 
-    const paper = inMemoryPapers.find((p) => p.assignmentId.toString() === assignmentId.toString());
-    return paper || null;
+    if (!result) {
+      result = inMemoryPapers.find((p) => p.assignmentId.toString() === assignmentId.toString()) || null;
+    }
+
+    // 2. Write back to Cache
+    if (result) {
+      await cacheService.set(`paper:${assignmentId}`, result);
+    }
+    return result;
   },
 
   // List all assignments in system
   getAllAssignments: async (): Promise<any[]> => {
+    // 1. Check Cache first
+    const cached = await cacheService.get<any[]>('all_assignments');
+    if (cached) {
+      console.log('[Cache Hit] Retrieved All Assignments list');
+      return cached;
+    }
+
+    let result: any[] = [];
     if (isMongoConnected()) {
       try {
-        return await Assignment.find().sort({ createdAt: -1 });
+        result = await Assignment.find().sort({ createdAt: -1 });
       } catch (err) {
         console.error('Mongoose find list failed, returning memory list:', err);
       }
     }
 
-    return [...inMemoryAssignments].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    if (result.length === 0) {
+      result = [...inMemoryAssignments].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    }
+
+    // 2. Write back to Cache (short TTL of 60 seconds is clean for list screens)
+    await cacheService.set('all_assignments', result, 60);
+    return result;
   },
 
   // Delete assignment and its paper
@@ -255,6 +328,11 @@ export const dbService = {
     if (pIdx !== -1) {
       inMemoryPapers.splice(pIdx, 1);
     }
+
+    // Invalidate Cache for all related items
+    await cacheService.del(`assignment:${id}`);
+    await cacheService.del(`paper:${id}`);
+    await cacheService.del('all_assignments');
 
     return true;
   },

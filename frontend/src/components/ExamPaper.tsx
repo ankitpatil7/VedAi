@@ -129,7 +129,7 @@ export const ExamPaper: React.FC<ExamPaperProps> = ({ assignment, paper, showAns
                 return (
                   <div
                     key={qIdx}
-                    className="relative group p-4 rounded-xl border border-slate-800 bg-slate-900/50 hover:border-slate-700/60 print:bg-transparent print:border-none print:p-0 print:my-4 transition-all"
+                    className="relative group p-4 rounded-xl border border-slate-800 bg-slate-900/50 hover:border-slate-700/60 print:bg-transparent print:border-none print:p-0 print:my-4 print:break-inside-avoid transition-all"
                   >
                     <div className="flex items-start justify-between gap-4">
                       <div className="flex-1">
