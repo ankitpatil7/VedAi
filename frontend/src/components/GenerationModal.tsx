@@ -31,8 +31,8 @@ export const GenerationModal: React.FC<GenerationModalProps> = ({ assignmentId, 
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
           className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
         >
-          {/* Header decoration */}
-          <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-violet-500 via-purple-500 to-pink-500 animate-gradient" />
+          {/* Header indicator */}
+          <div className="absolute top-0 inset-x-0 h-1 bg-indigo-600" />
 
           {/* Close button - visible only on completed or failed */}
           {(generationStatus === 'completed' || generationStatus === 'failed') && (
@@ -46,22 +46,13 @@ export const GenerationModal: React.FC<GenerationModalProps> = ({ assignmentId, 
 
           <div className="p-6 sm:p-8 flex flex-col items-center">
             {/* Status Icons */}
-            <div className="relative mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-slate-800/50 border border-slate-700">
+            <div className="relative mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-slate-800 border border-slate-700">
               {generationStatus === 'waiting' || generationStatus === 'processing' ? (
-                <>
-                  <Loader2 className="h-10 w-10 text-violet-400 animate-spin" />
-                  <motion.div
-                    animate={{ scale: [1, 1.2, 1] }}
-                    transition={{ repeat: Infinity, duration: 2 }}
-                    className="absolute -top-1 -right-1"
-                  >
-                    <Sparkles className="h-5 w-5 text-amber-400" />
-                  </motion.div>
-                </>
+                <Loader2 className="h-8 w-8 text-indigo-400 animate-spin" />
               ) : generationStatus === 'completed' ? (
-                <CheckCircle2 className="h-12 w-12 text-emerald-400" />
+                <CheckCircle2 className="h-10 w-10 text-emerald-400" />
               ) : (
-                <AlertCircle className="h-12 w-12 text-rose-500" />
+                <AlertCircle className="h-10 w-10 text-rose-500" />
               )}
             </div>
 
